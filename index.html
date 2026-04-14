@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LocDaily</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0a0a0a; --fg:#33ff33; --dim:#1a6b1a; --err:#ff3333;
+    --gold:#ffcc00; --panel:#111; --border:#33ff33;
+    --correct:#2d8a2d; --present:#8a8a2d; --absent:#2a1010;
+    --key-bg:#1a1a1a; --key-fg:#888;
+  }
+  body {
+    background:var(--bg); color:var(--fg); font-family:'VT323',monospace;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    padding:12px 8px; user-select:none; overflow-x:hidden;
+  }
+  h1 { font-family:'Press Start 2P',monospace; font-size:16px; text-align:center; margin-bottom:2px; letter-spacing:2px; text-shadow:0 0 10px var(--fg); }
+  .subtitle { font-size:14px; color:var(--dim); margin-bottom:12px; text-align:center; }
+
+  .panel { background:var(--panel); border:2px solid var(--border); padding:14px; width:100%; max-width:420px; margin-bottom:12px; }
+  .panel-header { font-family:'Press Start 2P',monospace; font-size:9px; color:var(--gold); margin-bottom:10px; text-transform:uppercase; }
+
+  .word-display { font-size:38px; color:#fff; text-align:center; padding:8px 0; letter-spacing:3px; text-shadow:0 0 12px rgba(255,255,255,.3); text-transform:uppercase; }
+  .word-class { font-size:16px; color:#444; text-align:center; }
+
+  .lang-selector { display:flex; gap:8px; justify-content:center; }
+  .lang-btn { font-family:'VT323',monospace; font-size:20px; background:transparent; color:var(--dim); border:1px solid var(--dim); padding:8px 20px; cursor:pointer; }
+  .lang-btn:hover { color:var(--fg); border-color:var(--fg); }
+  .lang-btn.active { color:var(--bg); background:var(--fg); border-color:var(--fg); }
+
+  /* ── GRID ── */
+  .grid { display:flex; flex-direction:column; gap:6px; align-items:center; margin-bottom:12px; }
+  .grid-row { display:flex; gap:4px; justify-content:center; }
+  .cell {
+    width:var(--cell-size); height:calc(var(--cell-size) + 6px);
+    border:2px solid #222; display:flex; align-items:center;
+    justify-content:center; font-size:var(--cell-font); font-family:'VT323',monospace; color:#fff;
+    text-transform:lowercase; transition:border-color .1s;
+  }
+  .cell.active-row { border-color:#444; }
+  .cell.filled { border-color:#666; }
+  .cell.correct { background:var(--correct); border-color:var(--correct); color:#fff; }
+  .cell.present { background:var(--present); border-color:var(--present); color:#fff; }
+  .cell.absent { background:var(--absent); border-color:#331111; color:#555; }
+  .cell.pop { animation:pop .1s ease; }
+  @keyframes pop { 50%{transform:scale(1.15)} }
+
+  /* ── KEYBOARD ── */
+  .keyboard { display:flex; flex-direction:column; gap:6px; align-items:center; width:100%; max-width:420px; }
+  .kb-row { display:flex; gap:4px; justify-content:center; }
+  .key {
+    font-family:'VT323',monospace; font-size:20px; min-width:28px; height:40px;
+    background:var(--key-bg); color:var(--key-fg); border:1px solid #222;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    padding:0 6px; text-transform:lowercase; transition:all .1s;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .key:hover { border-color:#555; }
+  .key.wide { min-width:50px; font-size:16px; padding:0 8px; }
+  .key.correct { background:var(--correct); color:#fff; border-color:var(--correct); }
+  .key.present { background:var(--present); color:#fff; border-color:var(--present); }
+  .key.absent { background:#111; color:#333; border-color:#111; }
+
+  /* ── RESULT ── */
+  .result { display:none; }
+  .result.show { display:block; }
+  .result-verdict { font-family:'Press Start 2P',monospace; font-size:18px; text-align:center; padding:14px 0 6px; }
+  .result-verdict.win { color:var(--fg); text-shadow:0 0 20px var(--fg); }
+  .result-verdict.lose { color:var(--err); text-shadow:0 0 20px var(--err); }
+  .result-sub { font-size:20px; color:#666; text-align:center; margin-bottom:12px; }
+  .answer-reveal { padding:10px; background:#0a0a0a; border-left:3px solid var(--gold); margin-bottom:10px; }
+  .answer-reveal .primary { font-size:24px; color:var(--gold); }
+  .answer-reveal .alts { font-size:16px; color:#555; margin-top:4px; }
+  .share-btn { font-family:'VT323',monospace; font-size:20px; background:transparent; color:var(--gold); border:1px solid var(--gold); padding:8px 16px; cursor:pointer; display:block; margin:10px auto 0; }
+  .share-btn:hover { background:var(--gold); color:var(--bg); }
+  .copied { font-size:16px; color:var(--gold); margin-top:4px; display:none; text-align:center; }
+
+  .streak-bar { font-size:14px; color:var(--dim); text-align:center; margin-bottom:10px; }
+  .streak-bar span { color:var(--gold); }
+  .timer { font-family:'Press Start 2P',monospace; font-size:9px; color:var(--dim); text-align:center; margin-top:6px; }
+  .footer { margin-top:16px; font-size:12px; color:#1a3a1a; text-align:center; }
+  .tries-left { font-size:14px; color:#333; text-align:center; margin:6px 0; }
+
+  .crt { position:fixed; top:0;left:0;right:0;bottom:0; pointer-events:none; background:repeating-linear-gradient(0deg,rgba(0,0,0,.15) 0px,rgba(0,0,0,.15) 1px,transparent 1px,transparent 3px); z-index:9999; }
+
+  .msg-toast {
+    position:fixed; top:60px; left:50%; transform:translateX(-50%);
+    font-family:'Press Start 2P',monospace; font-size:10px;
+    background:#222; color:#fff; border:1px solid #555;
+    padding:10px 18px; z-index:10000; display:none;
+  }
+  .msg-toast.show { display:block; }
+</style>
+</head>
+<body>
+
+<div class="crt"></div>
+<div class="msg-toast" id="toast"></div>
+
+<h1>LOC/DAILY</h1>
+<p class="subtitle">translate the word. 5 tries.</p>
+
+<div class="streak-bar" id="streak-bar"></div>
+
+<div id="game-area">
+  <div class="panel">
+    <div class="panel-header">// English</div>
+    <div class="word-display" id="word-display"></div>
+    <div class="word-class" id="word-class"></div>
+  </div>
+
+  <div class="panel" id="lang-panel">
+    <div class="panel-header">// Translate into</div>
+    <div class="lang-selector" id="lang-selector"></div>
+  </div>
+
+  <div id="play-area" style="display:none">
+    <div class="panel">
+      <div class="panel-header">// Guesses</div>
+      <div class="grid" id="grid"></div>
+      <div class="tries-left" id="tries-left"></div>
+      <div class="result" id="result-panel">
+        <div class="result-verdict" id="result-verdict"></div>
+        <div class="result-sub" id="result-sub"></div>
+        <div class="answer-reveal" id="answer-reveal"></div>
+        <button class="share-btn" id="share-btn">COPY RESULT</button>
+        <div class="copied" id="copied-msg">Copied!</div>
+      </div>
+    </div>
+    <div class="keyboard" id="keyboard"></div>
+  </div>
+</div>
+
+<div class="timer" id="timer"></div>
+<div class="footer">LOC/DAILY v5.1</div>
+
+<script>
+const MAX_GUESSES = 5;
+
+// ── WORD DATABASE ──
+// ALL primary answers (first in each list) are single words, 2–9 letters, no spaces/hyphens.
+// All accepted answers are single words, max 9 letters.
+const WORDS = [
+  { word:"Sly", class:"adjective",        // 5,5
+    translations:{ pt:["astuto","ardil","manhoso"], es:["astuto","ladino","taimado"] }},
+  { word:"Woe", class:"noun",             // 3,3
+    translations:{ pt:["pesar","dor","agrura"], es:["pesar","congoja","dolor"] }},
+  { word:"Awe", class:"noun",             // 5,7
+    translations:{ pt:["temor","assombro","pasmo"], es:["asombro","temor"] }},
+  { word:"Foe", class:"noun",             // 7,8
+    translations:{ pt:["inimigo","rival","oponente"], es:["enemigo","rival","adverso"] }},
+  { word:"Ire", class:"noun",             // 3,3
+    translations:{ pt:["ira","furia","raiva"], es:["ira","furia","rabia"] }},
+  { word:"Qualm", class:"noun",           // 8,8
+    translations:{ pt:["receio","duvida","escrúpulo"], es:["reparo","escrúpulo","recelo"] }},
+  { word:"Bliss", class:"noun",           // 8,5
+    translations:{ pt:["êxtase","deleite","gozo"], es:["dicha","gozo","éxtasis"] }},
+  { word:"Guile", class:"noun",           // 7,7
+    translations:{ pt:["astúcia","ardil","manha"], es:["astucia","ardid","maña"] }},
+  { word:"Scorn", class:"noun",           // 8,9
+    translations:{ pt:["desprezo","desdém","escárnio"], es:["desprecio","desdén","escarnio"] }},
+  { word:"Dread", class:"noun",           // 5,5
+    translations:{ pt:["pavor","temor","medo"], es:["pavor","temor","terror"] }},
+  { word:"Brash", class:"adjective",      // 7,7
+    translations:{ pt:["atrevido","audaz","ousado"], es:["atrevido","audaz","osado"] }},
+  { word:"Smug", class:"adjective",       // 7,7
+    translations:{ pt:["convencido","petulante","presunçoso"], es:["petulante","presumido","engreído"] }},
+  { word:"Bleak", class:"adjective",      // 7,7
+    translations:{ pt:["sombrio","desolado","lúgubre"], es:["sombrío","desolado","lúgubre"] }},
+  { word:"Quaint", class:"adjective",     // 8,9
+    translations:{ pt:["pitoresco","peculiar","curioso"], es:["pintoresco","peculiar","curioso"] }},
+  { word:"Eerie", class:"adjective",      // 9,9
+    translations:{ pt:["sinistro","macabro","estranho"], es:["espeluznante","siniestro","macabro"] }},
+  { word:"Wrath", class:"noun",           // 3,3
+    translations:{ pt:["ira","fúria","cólera"], es:["ira","cólera","furia"] }},
+  { word:"Grit", class:"noun",            // 5,5
+    translations:{ pt:["garra","fibra","brio"], es:["agallas","temple","coraje"] }},
+  { word:"Ploy", class:"noun",            // 6,8
+    translations:{ pt:["ardil","tática","manobra"], es:["artimaña","treta","ardid"] }},
+  { word:"Bane", class:"noun",            // 9,9
+    translations:{ pt:["perdição","flagelo","tormento"], es:["perdición","flagelo","azote"] }},
+  { word:"Hubris", class:"noun",          // 9,9
+    translations:{ pt:["arrogância","soberba","hýbris"], es:["arrogancia","soberbia","desmesura"] }},
+  { word:"Plight", class:"noun",          // 8,6
+    translations:{ pt:["situação","apuro","dilema"], es:["apuro","aprieto","trance"] }},
+  { word:"Beguile", class:"verb",         // 8,8
+    translations:{ pt:["encantar","seduzir","cativar"], es:["cautivar","seducir","fascinar"] }},
+  { word:"Miffed", class:"adjective",     // 8,7
+    translations:{ pt:["irritado","chateado","ofendido"], es:["molesto","irritado","ofendido"] }},
+  { word:"Aloof", class:"adjective",      // 7,8
+    translations:{ pt:["distante","arredio","esquivo"], es:["distante","esquivo","apartado"] }},
+  { word:"Gusto", class:"noun",           // 5,5
+    translations:{ pt:["gosto","vigor","ânimo"], es:["gusto","brío","ahínco"] }},
+  { word:"Sleek", class:"adjective",      // 7,8
+    translations:{ pt:["elegante","lustroso","esbelto"], es:["elegante","esbelto","lustroso"] }},
+  { word:"Whim", class:"noun",            // 8,9
+    translations:{ pt:["capricho","impulso","vontade"], es:["capricho","antojo","impulso"] }},
+  { word:"Zeal", class:"noun",            // 5,4
+    translations:{ pt:["ardor","fervor","zelo"], es:["celo","ardor","fervor"] }},
+  { word:"Fickle", class:"adjective",     // 8,8
+    translations:{ pt:["volúvel","inconstante","instável"], es:["voluble","mudadizo","veleidoso"] }},
+  { word:"Ponder", class:"verb",          // 8,8
+    translations:{ pt:["ponderar","meditar","refletir"], es:["ponderar","meditar","cavilar"] }},
+  { word:"Loathe", class:"verb",          // 7,9
+    translations:{ pt:["detestar","odiar","abominar"], es:["detestar","aborrecer","abominar"] }},
+  { word:"Shrewd", class:"adjective",     // 6,5
+    translations:{ pt:["astuto","sagaz","arguto"], es:["astuto","sagaz","ladino"] }},
+  { word:"Uncanny", class:"adjective",    // 9,9
+    translations:{ pt:["insólito","sinistro","estranho"], es:["insólito","siniestro","extraño"] }},
+  { word:"Wistful", class:"adjective",    // 8,9
+    translations:{ pt:["saudoso","nostálgico","pensativo"], es:["nostálgico","añorante","anhelante"] }},
+  { word:"Panache", class:"noun",         // 5,5
+    translations:{ pt:["garbo","brio","estilo"], es:["garbo","brío","soltura"] }},
+  { word:"Flummox", class:"verb",         // 9,9
+    translations:{ pt:["confundir","atordoar","baratinar"], es:["confundir","aturdir","anonadar"] }},
+  { word:"Ruse", class:"noun",            // 6,6
+    translations:{ pt:["ardil","truque","trama"], es:["ardid","treta","trampa"] }},
+  { word:"Coy", class:"adjective",        // 6,7
+    translations:{ pt:["tímido","recato","esquivo"], es:["tímido","pudoroso","esquivo"] }},
+  { word:"Quell", class:"verb",           // 6,6
+    translations:{ pt:["reprimir","sufocar","conter"], es:["sofocar","reprimir","aplacar"] }},
+  { word:"Guise", class:"noun",           // 8,9
+    translations:{ pt:["disfarce","aparência","fachada"], es:["apariencia","disfraz","fachada"] }},
+  { word:"Blight", class:"noun",          // 5,5
+    translations:{ pt:["praga","ruína","flagelo"], es:["plaga","ruina","azote"] }},
+  { word:"Mirth", class:"noun",           // 7,8
+    translations:{ pt:["alegria","regozijo","júbilo"], es:["regocijo","alegría","alborozo"] }},
+  { word:"Candor", class:"noun",          // 9,8
+    translations:{ pt:["franqueza","sinceridade","candura"], es:["franqueza","candor","sinceridad"] }},
+  { word:"Gloat", class:"verb",           // 8,8
+    translations:{ pt:["regozijar","exultar","vangloriar"], es:["regodear","jactarse","vanagloria"] }},
+  { word:"Valor", class:"noun",           // 7,5
+    translations:{ pt:["bravura","valentia","coragem"], es:["valor","valentía","bravura"] }},
+  { word:"Stint", class:"noun",           // 8,8
+    translations:{ pt:["período","temporada","etapa"], es:["período","temporada","etapa"] }},
+  { word:"Curt", class:"adjective",       // 5,5
+    translations:{ pt:["seco","breve","brusco"], es:["seco","brusco","escueto"] }},
+  { word:"Terse", class:"adjective",      // 7,7
+    translations:{ pt:["lacônico","conciso","sucinto"], es:["lacónico","conciso","escueto"] }},
+  { word:"Lewd", class:"adjective",       // 6,7
+    translations:{ pt:["obsceno","lascivo","impúdico"], es:["obsceno","lascivo","lúbrico"] }},
+  { word:"Crux", class:"noun",            // 5,6
+    translations:{ pt:["cerne","âmago","ponto"], es:["meollo","quid","esencia"] }}
+];
+
+const LANGUAGES = [
+  { code:'pt', label:'PT-BR', name:'Português' },
+  { code:'es', label:'ES-LATAM', name:'Español' }
+];
+
+const KB_LAYOUTS = {
+  pt: [
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l','ç'],
+    ['⏎','z','x','c','v','b','n','m','⌫'],
+    ['á','à','â','ã','é','ê','í','ó','ô','õ','ú']
+  ],
+  es: [
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l','ñ'],
+    ['⏎','z','x','c','v','b','n','m','⌫'],
+    ['á','é','í','ó','ú','ü']
+  ]
+};
+
+// ── UTILS ──
+function getBRT() {
+  // Current time in GMT-3 (Brasília)
+  const now = new Date();
+  const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+  return new Date(utc - 3 * 3600000);
+}
+function getDayKey() {
+  const d = getBRT();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function getDailyWordIndex() {
+  const key = getDayKey();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) { hash = ((hash << 5) - hash) + key.charCodeAt(i); hash |= 0; }
+  return Math.abs(hash) % WORDS.length;
+}
+function normalize(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]/g,'').trim();
+}
+
+// ── TIMER ──
+function updateTimer() {
+  const now = getBRT();
+  const tom = new Date(now);
+  tom.setDate(tom.getDate()+1); tom.setHours(0,0,0,0);
+  const d = tom - now;
+  const h=String(Math.floor(d/3600000)).padStart(2,'0'), m=String(Math.floor((d%3600000)/60000)).padStart(2,'0'), s=String(Math.floor((d%60000)/1000)).padStart(2,'0');
+  document.getElementById('timer').textContent = `NEXT WORD IN ${h}:${m}:${s}`;
+}
+
+// ── STREAK ──
+function getStreak() { return JSON.parse(localStorage.getItem('locdaily_s6') || '{"count":0,"lastDay":"","wins":0,"total":0}'); }
+function updateStreak(won) {
+  const sk = getStreak(), today = getDayKey();
+  const yest = (()=>{ const d=getBRT(); d.setDate(d.getDate()-1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+  if (sk.lastDay === today) return sk;
+  if (won) { sk.wins=(sk.wins||0)+1; sk.count = sk.lastDay===yest ? sk.count+1 : 1; } else { sk.count=0; }
+  sk.total=(sk.total||0)+1; sk.lastDay=today;
+  localStorage.setItem('locdaily_s6', JSON.stringify(sk)); return sk;
+}
+function renderStreak() {
+  const s = getStreak();
+  if (s.count>0||s.total>0) {
+    document.getElementById('streak-bar').innerHTML = `STREAK: <span>${'&#9608;'.repeat(Math.min(s.count,30))} ${s.count}${s.total?' | '+(s.wins||0)+'/'+s.total:''}</span>`;
+  }
+}
+
+// ── TOAST ──
+function showToast(msg, ms=1500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=> t.classList.remove('show'), ms);
+}
+
+// ── GAME STATE ──
+const dayKey = getDayKey();
+const todayWord = WORDS[getDailyWordIndex()];
+let selectedLang = null;
+let guesses = [];
+let currentInput = '';
+let gameOver = false;
+let answer = '';
+let allAccepted = [];
+let answerLen = 0;
+let keyStates = {};
+
+function getSaveKey() { return `locdaily6_${dayKey}`; }
+function saveState() { localStorage.setItem(getSaveKey(), JSON.stringify({ lang:selectedLang, guesses, gameOver })); }
+function loadState() { const s=localStorage.getItem(getSaveKey()); return s?JSON.parse(s):null; }
+
+// ── LETTER EVALUATION ──
+function evaluateGuess(guess) {
+  const cells = Array(answerLen).fill('absent');
+
+  // Only compare against accepted answers with the same length
+  const sameLenAnswers = allAccepted.filter(a => a.length === answerLen);
+
+  for (const accepted of sameLenAnswers) {
+    const a = accepted.toLowerCase().split('');
+    const g = guess.toLowerCase().split('');
+    const tempCells = Array(answerLen).fill('absent');
+    const aUsed = Array(answerLen).fill(false);
+    const gUsed = Array(answerLen).fill(false);
+
+    // Pass 1: correct position
+    for (let i = 0; i < answerLen; i++) {
+      if (g[i] === a[i]) { tempCells[i] = 'correct'; aUsed[i] = true; gUsed[i] = true; }
+    }
+    // Pass 2: present (wrong position)
+    for (let i = 0; i < answerLen; i++) {
+      if (gUsed[i]) continue;
+      for (let j = 0; j < answerLen; j++) {
+        if (!aUsed[j] && g[i] === a[j]) { tempCells[i] = 'present'; aUsed[j] = true; break; }
+      }
+    }
+    // Merge best per cell
+    for (let i = 0; i < answerLen; i++) {
+      if (tempCells[i] === 'correct') cells[i] = 'correct';
+      else if (tempCells[i] === 'present' && cells[i] !== 'correct') cells[i] = 'present';
+    }
+  }
+
+  return cells;
+}
+
+function isCorrectGuess(guess) {
+  const ng = normalize(guess);
+  return allAccepted.some(a => normalize(a) === ng);
+}
+
+// ── GRID SIZING ──
+function setCellSize() {
+  // Scale cells so the grid fits within ~400px wide
+  const maxWidth = 400;
+  const gap = 4;
+  const available = maxWidth - (answerLen - 1) * gap;
+  const ideal = Math.floor(available / answerLen);
+  const size = Math.min(ideal, 48); // cap at 48px
+  const font = Math.min(Math.round(size * 0.65), 30);
+  document.documentElement.style.setProperty('--cell-size', size + 'px');
+  document.documentElement.style.setProperty('--cell-font', font + 'px');
+}
+
+// ── RENDERING ──
+function buildGrid() {
+  setCellSize();
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const row = document.createElement('div');
+    row.className = 'grid-row';
+    for (let c = 0; c < answerLen; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      row.appendChild(cell);
+    }
+    grid.appendChild(row);
+  }
+}
+
+function renderGrid() {
+  const rows = document.querySelectorAll('.grid-row');
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const cells = rows[r].children;
+    if (r < guesses.length) {
+      const g = guesses[r];
+      const ev = evaluateGuess(g);
+      for (let c = 0; c < answerLen; c++) {
+        cells[c].textContent = c < g.length ? g[c] : '';
+        cells[c].className = 'cell ' + (c < ev.length ? ev[c] : 'absent');
+      }
+    } else if (r === guesses.length && !gameOver) {
+      for (let c = 0; c < answerLen; c++) {
+        cells[c].textContent = c < currentInput.length ? currentInput[c] : '';
+        cells[c].className = 'cell active-row' + (c < currentInput.length ? ' filled' : '');
+      }
+    } else {
+      for (let c = 0; c < answerLen; c++) {
+        cells[c].textContent = '';
+        cells[c].className = 'cell';
+      }
+    }
+  }
+  document.getElementById('tries-left').textContent = gameOver ? '' : `${MAX_GUESSES - guesses.length} left`;
+}
+
+function updateKeyStates() {
+  keyStates = {};
+  for (const g of guesses) {
+    const ev = evaluateGuess(g);
+    for (let i = 0; i < g.length; i++) {
+      const letter = g[i].toLowerCase();
+      const st = ev[i];
+      const cur = keyStates[letter];
+      if (!cur || st === 'correct' || (st === 'present' && cur === 'absent')) {
+        keyStates[letter] = st;
+      }
+    }
+  }
+}
+
+function renderKeyboard() {
+  const kb = document.getElementById('keyboard');
+  kb.innerHTML = '';
+  const layout = KB_LAYOUTS[selectedLang];
+  for (const row of layout) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'kb-row';
+    for (const key of row) {
+      const btn = document.createElement('div');
+      const isSpecial = key === '⏎' || key === '⌫';
+      btn.className = 'key' + (isSpecial ? ' wide' : '');
+      btn.textContent = key;
+      btn.dataset.key = key;
+      if (!isSpecial) {
+        const st = keyStates[key];
+        if (st) btn.classList.add(st);
+      }
+      btn.addEventListener('click', () => handleKey(key));
+      rowEl.appendChild(btn);
+    }
+    kb.appendChild(rowEl);
+  }
+}
+
+// ── INPUT ──
+function handleKey(key) {
+  if (gameOver) return;
+  if (key === '⌫') {
+    if (currentInput.length > 0) { currentInput = currentInput.slice(0,-1); renderGrid(); }
+    return;
+  }
+  if (key === '⏎') { submitGuess(); return; }
+  if (currentInput.length < answerLen) {
+    currentInput += key;
+    renderGrid();
+    const row = document.querySelectorAll('.grid-row')[guesses.length];
+    if (row) {
+      const cell = row.children[currentInput.length - 1];
+      if (cell) { cell.classList.add('pop'); setTimeout(()=>cell.classList.remove('pop'), 100); }
+    }
+  }
+}
+
+function submitGuess() {
+  if (currentInput.length < answerLen) {
+    showToast(`Need ${answerLen} letters`);
+    return;
+  }
+  if (gameOver) return;
+
+  const guess = currentInput;
+  guesses.push(guess);
+  currentInput = '';
+  updateKeyStates();
+  renderGrid();
+  renderKeyboard();
+
+  const won = isCorrectGuess(guess);
+
+  if (won) {
+    gameOver = true;
+    showResult(true);
+    updateStreak(true); renderStreak();
+  } else if (guesses.length >= MAX_GUESSES) {
+    gameOver = true;
+    showResult(false);
+    updateStreak(false); renderStreak();
+  }
+
+  saveState();
+}
+
+function showResult(won) {
+  const panel = document.getElementById('result-panel');
+  const verdict = document.getElementById('result-verdict');
+  const sub = document.getElementById('result-sub');
+
+  verdict.textContent = won ? 'CORRECT' : 'WRONG';
+  verdict.className = 'result-verdict ' + (won ? 'win' : 'lose');
+  sub.textContent = won ? `${guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+
+  let html = `<div class="primary">${allAccepted[0]}</div>`;
+  if (allAccepted.length > 1) html += `<div class="alts">Also: ${allAccepted.slice(1).join(' · ')}</div>`;
+  document.getElementById('answer-reveal').innerHTML = html;
+  panel.classList.add('show');
+}
+
+// ── PHYSICAL KEYBOARD ──
+function onPhysicalKey(e) {
+  if (gameOver) return;
+  if (e.key === 'Backspace') { handleKey('⌫'); e.preventDefault(); return; }
+  if (e.key === 'Enter') { handleKey('⏎'); e.preventDefault(); return; }
+  const allKeys = KB_LAYOUTS[selectedLang].flat().filter(k => k !== '⏎' && k !== '⌫');
+  const k = e.key.toLowerCase();
+  if (allKeys.includes(k)) { handleKey(k); e.preventDefault(); }
+}
+
+// ── SHARE ──
+function shareResult() {
+  const state = loadState();
+  if (!state) return;
+  const langLabel = LANGUAGES.find(l=>l.code===state.lang)?.label||state.lang;
+  const won = state.guesses.some(g => isCorrectGuess(g));
+  const lines = state.guesses.map(g => {
+    const ev = evaluateGuess(g);
+    return ev.map(s => s==='correct'?'🟩':s==='present'?'🟨':'⬛').join('');
+  });
+  const score = won ? `${state.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+  const text = `LOC/DAILY ${dayKey}\n"${todayWord.word}" → ${langLabel} ${score}\n\n${lines.join('\n')}\n\nlocdaily.app`;
+  navigator.clipboard.writeText(text).then(()=>{
+    document.getElementById('copied-msg').style.display='block';
+    setTimeout(()=>{ document.getElementById('copied-msg').style.display='none'; }, 2000);
+  });
+}
+
+// ── LANGUAGE SELECT ──
+function selectLanguage(code) {
+  selectedLang = code;
+  allAccepted = todayWord.translations[code];
+  answer = allAccepted[0];
+  answerLen = answer.length;
+
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.code===code));
+  document.getElementById('lang-panel').style.display = 'none';
+  document.getElementById('play-area').style.display = 'block';
+
+  buildGrid();
+  renderKeyboard();
+  renderGrid();
+
+  document.addEventListener('keydown', onPhysicalKey);
+  saveState();
+}
+
+function restoreGame(state) {
+  selectedLang = state.lang;
+  allAccepted = todayWord.translations[selectedLang];
+  answer = allAccepted[0];
+  answerLen = answer.length;
+  guesses = state.guesses;
+  gameOver = state.gameOver;
+
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.code===selectedLang));
+  document.getElementById('lang-panel').style.display = 'none';
+  document.getElementById('play-area').style.display = 'block';
+
+  buildGrid();
+  updateKeyStates();
+  renderKeyboard();
+  renderGrid();
+
+  if (gameOver) {
+    const won = guesses.some(g => isCorrectGuess(g));
+    showResult(won);
+  }
+
+  document.addEventListener('keydown', onPhysicalKey);
+}
+
+// ── INIT ──
+function init() {
+  document.getElementById('word-display').textContent = todayWord.word;
+  document.getElementById('word-class').textContent = todayWord.class;
+
+  const selector = document.getElementById('lang-selector');
+  LANGUAGES.forEach(lang => {
+    const btn = document.createElement('button');
+    btn.className = 'lang-btn';
+    btn.textContent = lang.label;
+    btn.dataset.code = lang.code;
+    btn.addEventListener('click', () => selectLanguage(lang.code));
+    selector.appendChild(btn);
+  });
+
+  document.getElementById('share-btn').addEventListener('click', shareResult);
+
+  renderStreak();
+  updateTimer();
+  setInterval(updateTimer, 1000);
+
+  const saved = loadState();
+  if (saved) restoreGame(saved);
+}
+
+init();
+</script>
+</body>
+</html>
